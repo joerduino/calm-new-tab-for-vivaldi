@@ -318,3 +318,86 @@ export const segmented = (options, current, onChange) => {
   }
   return seg;
 };
+
+// --- a small menu at the pointer (right-click): a grey heading, radio items with a check; arrows, Home/End, Enter,
+// Esc. Chromium pages have no native menu of their own; this stands in for the Firefox cfg's context menus (2026-12-13).
+let menuEl = null;
+let menuOpener = null;
+export const closeMenu = (refocus = null) => {
+  if (!menuEl) return;
+  const m = menuEl;
+  menuEl = null;
+  m.classList.add("leaving");
+  const done = () => m.remove();
+  setTimeout(done, 60 + 100);
+  m.addEventListener("animationend", done, { once: true });
+  refocus?.focus?.({ preventScroll: true });
+};
+export const showMenu = (e, items) => {
+  e.preventDefault();
+  closeMenu();
+  closePanel();
+  const opener = (menuOpener = e.target.closest?.("button, a, input") || null);
+  const m = (menuEl = document.body.appendChild(el("div", "lw-menu")));
+  m.setAttribute("role", "menu");
+  for (const it of items) {
+    if (it === "-") {
+      m.appendChild(el("div", "lw-msep")).setAttribute("role", "separator");
+      continue;
+    }
+    if (!it.run) { // the heading names the menu for screen readers
+      m.appendChild(el("div", "lw-mhead", it.label)).setAttribute("aria-hidden", "true");
+      m.setAttribute("aria-label", it.label);
+      continue;
+    }
+    const b = m.appendChild(el("button", "lw-mitem", it.label));
+    b.type = "button";
+    b.tabIndex = -1;
+    if ("checked" in it) {
+      b.setAttribute("role", "menuitemradio");
+      b.setAttribute("aria-checked", String(!!it.checked));
+    } else b.setAttribute("role", "menuitem");
+    b.addEventListener("click", () => {
+      closeMenu(opener);
+      it.run();
+    });
+  }
+  const w = m.offsetWidth;
+  const h = m.offsetHeight;
+  const x = e.clientX || opener?.getBoundingClientRect().left || 0;
+  const y = e.clientY || opener?.getBoundingClientRect().top || 0;
+  const up = y + h > innerHeight - 8;
+  Object.assign(m.style, { left: Math.max(8, Math.min(x, innerWidth - w - 8)) + "px", top: (up ? Math.max(8, y - h) : y) + "px" });
+  if (up) m.style.transformOrigin = "bottom left";
+  const btns = [...m.querySelectorAll(".lw-mitem")];
+  // from the keyboard (the menu key, Shift-F10: no pointer position) the checked item takes focus; from the mouse the
+  // menu itself does, so no item looks picked until you point at it or press an arrow (as in macOS menus)
+  m.tabIndex = -1;
+  const fromKeys = e.pointerType === "" || e.pointerId === -1 || (!e.clientX && !e.clientY); // menu key, Shift-F10
+  if (fromKeys) (btns.find(b => b.getAttribute("aria-checked") === "true") || btns[0])?.focus({ preventScroll: true });
+  else m.focus({ preventScroll: true });
+  m.addEventListener("keydown", ev => {
+    const i = btns.indexOf(document.activeElement);
+    const to = { ArrowDown: i + 1, ArrowUp: i < 0 ? btns.length - 1 : i - 1, Home: 0, End: btns.length - 1 }[ev.key];
+    if (to != null) {
+      ev.preventDefault();
+      btns[(to + btns.length) % btns.length].focus();
+    } else if (ev.key === "Tab") {
+      ev.preventDefault();
+      closeMenu(opener);
+    }
+  });
+};
+document.addEventListener("pointerdown", e => {
+  if (menuEl && !e.composedPath().includes(menuEl)) closeMenu();
+}, true);
+// Esc closes the menu first, before the checklist, a panel or the reader under it: this listener is registered when
+// ui.js loads, ahead of theirs, and stops the event there
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || !menuEl) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  closeMenu(menuOpener);
+}, true);
+addEventListener("blur", () => closeMenu());
+addEventListener("resize", () => closeMenu());
