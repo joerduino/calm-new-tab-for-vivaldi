@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Calm New Tab for Vivaldi",
+  "short_name": "Calm New Tab",
+  "version": "1.0.0",
+  "description": "A calm new tab: Bing's photo of the day, clocks, weather, a search box, shortcut bars and a quiet news reader.",
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "favicon"
+  ],
+  "host_permissions": [
+    "https://www.bing.com/*",
+    "https://api.open-meteo.com/*",
+    "https://geocoding-api.open-meteo.com/*",
+    "*://*.techcrunch.com/*",
+    "*://*.theverge.com/*",
+    "*://*.vivaldi.com/*",
+    "*://*.arstechnica.com/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "icons": {
+    "128": "icons/app-128.png"
+  }
+}

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>New Tab</title>
+<link rel="stylesheet" href="newtab.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<div id="photo" class="photo" aria-hidden="true"></div>
+<div class="scrim" aria-hidden="true"></div>
+<main class="stage">
+  <!-- Vivaldi's wordmark: the letters of the logo on Vivaldi's press page, loaded from vivaldi.com when the page opens
+       (this extension ships no copy of it), cropped to the letters and drawn white. Vivaldi's trademark. -->
+  <h1 class="wordmark">
+    <span class="lw-sr">Vivaldi</span>
+    <span class="wm" aria-hidden="true"><img alt="" referrerpolicy="no-referrer" decoding="async"
+      src="https://vivaldi.com/wp-content/themes/vivaldicom-theme/img/press/logos/vivaldi_logo.png"></span>
+  </h1>
+  <form id="search" class="search" role="search" autocomplete="off">
+    <span class="search-glass" aria-hidden="true"></span>
+    <input id="q" name="q" type="text" placeholder="Search Google or type a URL" aria-label="Search Google or type a URL"
+      autocomplete="off" autocapitalize="off" spellcheck="false" autofocus>
+  </form>
+  <div id="docks"></div>
+</main>
+<div id="widgets" class="lw-row lw-photo"></div>
+</body>
+</html>
