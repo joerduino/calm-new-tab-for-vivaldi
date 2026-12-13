@@ -1,0 +1,65 @@
+# Checks every change, and once a week (GitHub's machines get new Chrome versions): the code itself, then the
+# extension loaded in headless Chrome (Vivaldi is Chromium; GitHub's machines have Chrome, not Vivaldi).
+name: Checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 9 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  code:
+    name: Code
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: JavaScript syntax
+        run: for f in extension/*.js tests/*.mjs; do node --check "$f"; done
+
+      - name: Manifest
+        run: |
+          node -e '
+            const m = JSON.parse(require("fs").readFileSync("extension/manifest.json", "utf8"));
+            const fail = s => { console.log("::error::" + s); process.exit(1); };
+            if (m.manifest_version !== 3) fail("manifest_version must be 3");
+            if (m.chrome_url_overrides?.newtab !== "newtab.html") fail("the new tab override is missing");
+            for (const f of ["newtab.html", m.icons?.["128"]]) if (!require("fs").existsSync("extension/" + f)) fail("missing " + f);
+            console.log(m.name, m.version);'
+
+      - name: Line endings
+        run: |
+          if grep -rl $'\r' extension tests README.md; then echo "::error::These files must use Unix line endings"; exit 1; fi
+
+      - name: Only the servers listed in the README
+        run: |
+          # www.w3.org is the SVG namespace; photo-of-the-day.invalid is the photo's key in the extension's own cache;
+          # www.google.com is the search results page (and a favicon fallback used only outside the extension);
+          # www.accuweather.com is the "Full forecast" link. None of these is fetched by the page.
+          # The four news hosts are the default feeds; feeds you add yourself are fetched too, but they aren't in the code.
+          allowed="api.open-meteo.com arstechnica.com geocoding-api.open-meteo.com photo-of-the-day.invalid techcrunch.com vivaldi.com www.accuweather.com www.bing.com www.google.com www.theverge.com www.w3.org"
+          # code only: comment lines are skipped
+          hosts=$(grep -vhE '^\s*(//|\*|<!--)' extension/*.js extension/*.html | grep -oE 'https?://[A-Za-z0-9.-]+' | sed -E 's#^https?://##' | sort -u)
+          echo "Servers in the code:"; echo "$hosts"
+          for h in $hosts; do
+            case " $allowed " in *" $h "*) ;; *) echo "::error::Server not listed in the README: $h"; exit 1 ;; esac
+          done
+
+  chrome:
+    name: Loads in Chrome
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Open the new tab in headless Chrome
+        run: node tests/load.mjs
