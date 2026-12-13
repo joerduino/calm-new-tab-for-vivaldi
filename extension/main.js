@@ -3,6 +3,7 @@ import { S, load, onChange } from "./store.js";
 import { photoNow, photoUpdate } from "./photo.js";
 import { buildClocks, buildWeather, buildDocks, buildStory } from "./widgets.js";
 import { buildReader } from "./reader.js";
+import { inkFor } from "./ink.js";
 
 await load();
 
@@ -15,6 +16,12 @@ const bg = document.getElementById("photo");
 const root = document.getElementById("widgets");
 const paintStory = buildStory(root);
 let shownId = "";
+let photoSrc = null;
+// ink.js: white or near-black ink, and light or dark glass, from the part of the photo behind each piece
+const reink = () => inkFor(document.documentElement.classList.contains("has-photo") ? photoSrc : null)
+  .then(z => document.documentElement.classList.toggle("inked", !!z));
+let inkT = 0;
+const reinkSoon = () => { clearTimeout(inkT); inkT = setTimeout(reink, 200); };
 const showPhoto = async () => {
   const ph = await photoNow();
   if (!ph) return false;
@@ -24,8 +31,10 @@ const showPhoto = async () => {
     await img.decode().catch(() => {});
     bg.style.backgroundImage = `url("${ph.src}")`;
     shownId = ph.id;
+    photoSrc = ph.src;
   }
   document.documentElement.classList.add("has-photo");
+  if (document.documentElement.classList.contains("ready")) reink();
   paintStory(ph);
   return true;
 };
@@ -59,6 +68,11 @@ buildWeather(root);
 document.getElementById("docks").append(buildDocks(document.createDocumentFragment()));
 const reader = buildReader(root);
 document.documentElement.classList.add("ready");
+reink();
+// measure again when the window or a corner or bar changes size (a city added, a bar filling up)
+addEventListener("resize", reinkSoon);
+const inkRO = new ResizeObserver(reinkSoon);
+for (const e of document.querySelectorAll(".lw-clocks, .lw-weather, #docks, .lw-story")) inkRO.observe(e);
 
 // for headless tests and captures only (no effect on use)
 globalThis.__nt = { S, reader, looksLikeUrl };
