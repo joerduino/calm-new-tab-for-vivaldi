@@ -166,6 +166,30 @@ export const loadFeed = async (url, fresh = false) => {
   throw new Error("no feed there");
 };
 
+// Saved stories (2026-12-13, from Calm Smart Window for Firefox): every story the reader gets is kept for 30 days (at
+// most 3,000) in the extension's storage, so This week covers a real week and Unread's backlog outlasts the two or
+// three days a busy feed carries. Only what the feeds published while a new tab was open (main.js fetches every
+// 30 minutes then): a feed has no history. Text only, about half a kilobyte a story.
+export const ARCHIVE_DAYS = 30;
+const ARCHIVE_MAX = 3000;
+const archiveWith = out => {
+  const now = Date.now(), cut = now - ARCHIVE_DAYS * 864e5;
+  const map = new Map((Array.isArray(S.archive) ? S.archive : []).filter(i => i?.link && i.feed).map(i => [i.link, i]));
+  for (const f of out.feeds || []) for (const i of f.items) if (i.link && !map.has(i.link)) map.set(i.link, { ...i, feed: f.url, seen: now });
+  return [...map.values()].filter(i => (i.at || i.seen) >= cut).sort((a, b) => (b.at || b.seen) - (a.at || a.seen)).slice(0, ARCHIVE_MAX);
+};
+// the feeds as the reader shows them: what each feed has now, plus its saved stories from the last 30 days
+export const withArchive = data => {
+  if (!data?.feeds) return data;
+  const cut = Date.now() - ARCHIVE_DAYS * 864e5;
+  const saved = Array.isArray(S.archive) ? S.archive : [];
+  return { ...data, feeds: data.feeds.map(f => {
+    const have = new Set(f.items.map(i => i.link));
+    const old = saved.filter(i => i.feed === f.url && !have.has(i.link) && (i.at || i.seen) >= cut);
+    return old.length ? { ...f, items: [...f.items, ...old].sort((a, b) => (b.at || 0) - (a.at || 0)) } : f;
+  }) };
+};
+
 // Every feed, kept 30 minutes in storage (shared by every new tab); force = past the cache and the HTTP cache.
 let pending = null;
 export const getNews = force => {
@@ -187,7 +211,7 @@ export const getNews = force => {
     if (!out.feeds.length) out.feeds = null;
     else {
       out.at = Date.now();
-      set({ newsCache: out });
+      set({ newsCache: out, archive: archiveWith(out) });
     }
     return out;
   })().finally(() => {
