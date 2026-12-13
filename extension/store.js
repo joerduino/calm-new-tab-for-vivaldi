@@ -19,6 +19,11 @@ export const DEFAULTS = {
   read: [],
   readBefore: 0, // Mark all as read: every story published up to this time (ms)
   archive: [], // saved stories: every story the reader got in the last 30 days (feeds.js)
+  notes: [], // the checklist: [{id, t, done}], newest first (notes.js)
+  notesDoneOpen: false, // the checklist's Completed section unfolded
+  corner: "news", // the corner button: news (the reader) or notes (the checklist); right-click it to switch
+  background: "photo", // photo (Bing's photo of the day), custom (your image, background.js) or plain
+  customAt: 0, // when your image was picked (tells other tabs to load the new one)
   newsMode: "latest", // the reader's switch: latest (everything, read stories dimmed) or unread
   market: "en-US", // Bing's edition: picks the photo and the story's language
   photo: null, // today's photo: {id, date, head, title, copy, desc, quiz, learn, map, url}
@@ -44,8 +49,27 @@ export async function load() {
   return S;
 }
 
+// This tab's own writes come back through chrome.storage.onChanged too. Each one is remembered (as JSON, for 5 s) so
+// its echo is skipped even when a newer write to the same key has already replaced it in S; an echo that isn't
+// remembered is another tab's change.
+const echoes = {};
+const remember = (k, v) => {
+  const now = Date.now();
+  (echoes[k] = (echoes[k] || []).filter(e => now - e.at < 5000)).push({ json: JSON.stringify(v), at: now });
+};
+const isEcho = (k, v) => {
+  const list = echoes[k];
+  if (!list) return false;
+  const json = JSON.stringify(v);
+  const i = list.findIndex(e => e.json === json && Date.now() - e.at < 5000);
+  if (i < 0) return false;
+  list.splice(0, i + 1); // this write and any older ones of ours have landed
+  return true;
+};
+
 export function set(obj) {
   Object.assign(S, obj);
+  for (const [k, v] of Object.entries(obj)) remember(k, v);
   if (area) return area.set(obj).catch(() => {});
   for (const [k, v] of Object.entries(obj)) localStorage.setItem("nt." + k, JSON.stringify(v));
   return Promise.resolve();
@@ -60,7 +84,7 @@ if (area) {
     if (a !== "local") return;
     const keys = [];
     for (const [k, { newValue }] of Object.entries(ch)) {
-      if (JSON.stringify(S[k]) === JSON.stringify(newValue)) continue; // our own write
+      if (isEcho(k, newValue) || JSON.stringify(S[k]) === JSON.stringify(newValue)) continue; // our own write
       S[k] = newValue === undefined ? structuredClone(DEFAULTS[k]) : newValue;
       keys.push(k);
     }
