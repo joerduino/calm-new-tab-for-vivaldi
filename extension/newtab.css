@@ -43,17 +43,13 @@ button, input { font: inherit; color: inherit; }
 .scrim { position: fixed; inset: 0; pointer-events: none;
   background: linear-gradient(rgb(0 0 0 / .38), rgb(0 0 0 / .08) 24%, rgb(0 0 0 / .08) 66%, rgb(0 0 0 / .5)),
     radial-gradient(55% 40% at 50% 45%, rgb(0 0 0 / .18), transparent 75%); }
-/* ink.js: soft shades right behind a piece whose ink still needs help on that part of the photo */
-.ink-shades { position: fixed; inset: 0; pointer-events: none; }
-html:not(.has-photo) .ink-shades { display: none; }
 html:not(.has-photo) body { background: radial-gradient(120% 90% at 50% 0%, #3a3150, #15121d 70%); }
 
 /* --- the centre: wordmark, search box, docks. The flexible gaps shrink so short windows don't scroll. */
 .stage { position: relative; z-index: 1; box-sizing: border-box; height: 100%; display: grid; justify-items: center;
   grid-template-rows: minmax(8px, 1fr) auto auto auto minmax(8px, 1.35fr); padding-inline: 16px; }
 .wordmark { grid-row: 2; margin: 0; display: grid; place-items: center; height: 64px; color: #fbfbfe;
-  filter: drop-shadow(0 1px 8px rgb(0 0 0 / .45)); }
-html.ink-mid-dark .wordmark { filter: drop-shadow(0 1px 8px rgb(255 255 255 / .35)); }
+  filter: drop-shadow(0 0 1px rgb(var(--halo-rgb) / calc(.2 + var(--halo, 0) * .5))) drop-shadow(0 1px 4px rgb(var(--halo-rgb) / calc(.3 + var(--halo, 0) * .4))); }
 /* the press-page logo (8072×2050; letters at x 1848–8052, y 542–1504): a 34px-tall window on the letters only */
 .wordmark .wm { position: relative; display: block; height: 34px; aspect-ratio: 6204 / 962; overflow: hidden; }
 .wordmark .wm img { position: absolute; left: -29.79%; top: -56.34%; width: 130.11%; height: 213.1%; max-width: none;
@@ -133,7 +129,20 @@ button.lw-site { padding: 0; border: 0; background: none; font: inherit; cursor:
 /* ink.js: each piece on the photo is white or near-black, whichever reads better right behind it */
 .lw-home, .lw-clock { color: var(--ink, white); text-shadow: var(--ink-shadow, 0 1px 6px rgb(0 0 0 / .55)); }
 html.ink-clocks-dark .lw-home, html.ink-cities-dark .lw-clock, html.ink-weather-dark .lw-weather, html.ink-story-dark .lw-story,
-html.ink-btn-dark .lw-rbtn { --ink: rgb(21 20 26); --ink-2: rgb(21 20 26 / .84); --ink-3: rgb(21 20 26 / .7); --ink-shadow: 0 1px 6px rgb(255 255 255 / .35); }
+html.ink-btn-dark .lw-rbtn, html.ink-mid-dark .wordmark { --ink: rgb(21 20 26); --ink-2: rgb(21 20 26 / .84); --ink-3: rgb(21 20 26 / .7); --halo-rgb: 255 255 255; }
+/* the help a piece needs on its part of the photo (ink.js, 0 to 1) as a halo that hugs its letters: a thin edge and a
+   tight soft shadow, darker under white ink, lighter under dark ink (2026-12-13; before, an oval behind the text,
+   which read as a stain) */
+.lw-home { --halo: var(--halo-clocks, 0); }
+.lw-clock { --halo: var(--halo-cities, 0); }
+.lw-weather { --halo: var(--halo-weather, 0); }
+.lw-story { --halo: var(--halo-story, 0); }
+.lw-rbtn { --halo: var(--halo-btn, 0); }
+.wordmark { --halo: var(--halo-mid, 0); }
+:root { --halo-rgb: 0 0 0; }
+:root, .lw-home, .lw-clock, .lw-weather, .lw-story, .lw-rbtn {
+  --ink-shadow: 0 0 1px rgb(var(--halo-rgb) / calc(.2 + var(--halo, 0) * .5)), 0 1px 3px rgb(var(--halo-rgb) / calc(.25 + var(--halo, 0) * .45)),
+    0 1px 8px rgb(var(--halo-rgb) / calc(.3 + var(--halo, 0) * .25)); }
 /* the glass follows what is behind it once measured (before that, and without a photo, it follows the system) */
 html.inked.ink-box-dark .search, html.inked.ink-docks-dark .lw-dock { color-scheme: light; }
 html.inked:not(.ink-box-dark) .search, html.inked:not(.ink-docks-dark) .lw-dock { color-scheme: dark; }
