@@ -4,12 +4,13 @@
 // light part and dark glass on a dark part. Firefox draws the page itself; a Chromium page can't, so the photo is drawn
 // small here with the page's own shading (.scrim) on top, the way the CSS places it (cover, centred).
 // White comes first on the photo (2026-12-13: it's also about how the page looks, not only legibility): a piece stays
-// white when white reaches 4.5:1 (3:1 for the large wordmark) on the harder fifth of the pixels behind it, with a
-// gentle shade right behind it if needed (up to 0.35: more reads as a smudge on a bright photo); only when it can't
-// does it take whichever ink reads better, with a shade of up to 0.6. The clock card is one piece: the big clock and
+// white when white reaches 4.5:1 (3:1 for the large wordmark) on the harder fifth of the pixels behind it with the
+// help of its halo (a shade of up to 0.6, drawn around the letters, never as a smudge); only on a nearly white photo,
+// where even that isn't enough, does it take whichever ink reads better. The clock card is one piece: the big clock and
 // the other cities share one ink, and its shade is the one the harder of the two needs. The glass simply takes the
 // side that reads better.
-// Result: html.ink-<zone>-dark for each zone with dark ink (light background), and the shades in .ink-shades.
+// Result: html.ink-<zone>-dark for each zone with dark ink (light background), and --halo-<zone> (0 to 1): the help
+// as a halo that hugs the letters (newtab.css), not an oval behind them, which read as a stain (2026-12-13).
 const ZONES = {
   clocks: { sel: ".lw-clocks .lw-home, .lw-clocks .lw-clock", with: "cities", parts: [".lw-clocks .lw-home", ".lw-clocks .lw-clock"] },
   weather: { sel: ".lw-weather" },
@@ -116,39 +117,35 @@ const measure = (pic, vw, vh) => {
       }
       return most;
     };
-    let white = true, shade = shadeFor(true, 0.35);
+    // white needs some contrast of its own before its halo helps (2:1, 1.5:1 for the large wordmark): on a nearly white
+    // background with nothing over it (a light wallpaper, Firefox's plain look) a halo can't carry white text
+    let white = true, shade = read(avg, true) >= (z.large ? 1.5 : 2) ? shadeFor(true, 0.6) : null;
     if (shade === null) { // white can't get there gently: the ink that reads better, with as much shade as it needs
       white = read(avg, true) >= read(avg, false);
       shade = shadeFor(white, 0.6) ?? 0.6;
     }
-    out[zone] = { ink: white ? "white" : "dark", shade, rect, cw: +read(avg, true).toFixed(2) };
+    out[zone] = { ink: white ? "white" : "dark", shade, rect, cw: +read(avg, true).toFixed(2), darkShade: white ? shadeFor(false, 0.6) ?? 0.6 : shade };
     if (z.with) out[z.with] = out[zone];
+  }
+  // the two top corners (the clock card and the weather) agree: both white, or both dark when either can't be white
+  const corners = ["clocks", "weather"].map(k => out[k]).filter(Boolean);
+  if (corners.length === 2 && corners.some(v => v.ink === "dark")) {
+    for (const v of corners) if (v.ink === "white") Object.assign(v, { ink: "dark", shade: v.darkShade });
   }
   return out;
 };
 
-// a soft oval twice the size of each shaded piece, centred on it (at its edge the alpha is about half the peak)
-const shadesCss = zones => [...new Set(Object.values(zones))].filter(z => z.shade).map(z => {
-  const a = Math.min(0.85, z.shade * 1.6).toFixed(2);
-  const [x0, y0, x1, y1] = z.rect;
-  const w = Math.min(1, (x1 - x0) * 2 + 0.04), h = Math.min(1, (y1 - y0) * 2 + 0.04);
-  const at = (lo, hi, size) => (size >= 1 ? 50 : Math.round((((lo + hi) / 2 - size / 2) / (1 - size)) * 1000) / 10);
-  const rgb = z.ink === "white" ? "0 0 0" : "255 255 255";
-  return `radial-gradient(closest-side, rgb(${rgb} / ${a}), transparent) ${at(x0, x1, w)}% ${at(y0, y1, h)}% / ${Math.round(w * 1000) / 10}% ${Math.round(h * 1000) / 10}% no-repeat`;
-}).join(", ");
-
 let pic = null, picKey = "";
-const shades = Object.assign(document.createElement("div"), { className: "ink-shades" });
-shades.setAttribute("aria-hidden", "true");
-document.querySelector(".scrim")?.after(shades);
 
 // measure for this photo and window, then set the classes and shades; src null = no photo (system light or dark)
 export async function inkFor(src) {
   const vw = innerWidth, vh = innerHeight;
   const root = document.documentElement;
   if (!src) {
-    for (const zone of [...Object.keys(ZONES), "cities"]) root.classList.remove(`ink-${zone}-dark`);
-    shades.style.background = "";
+    for (const zone of [...Object.keys(ZONES), "cities"]) {
+      root.classList.remove(`ink-${zone}-dark`);
+      root.style.removeProperty(`--halo-${zone}`);
+    }
     return null;
   }
   const key = `${src}|${vw}x${vh}`;
@@ -161,7 +158,9 @@ export async function inkFor(src) {
     return null; // the photo couldn't be drawn: the page keeps its white ink
   }
   const zones = measure(pic, vw, vh);
-  for (const zone of [...Object.keys(ZONES), ...Object.values(ZONES).map(z => z.with).filter(Boolean)]) root.classList.toggle(`ink-${zone}-dark`, zones[zone]?.ink === "dark");
-  shades.style.background = shadesCss(zones);
+  for (const zone of [...Object.keys(ZONES), ...Object.values(ZONES).map(z => z.with).filter(Boolean)]) {
+    root.classList.toggle(`ink-${zone}-dark`, zones[zone]?.ink === "dark");
+    root.style.setProperty(`--halo-${zone}`, String(Math.min(1, Math.round(((zones[zone]?.shade || 0) / 0.6) * 100) / 100)));
+  }
   return zones;
 }
