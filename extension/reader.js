@@ -11,7 +11,8 @@
 //   while open, an update every 10 minutes.
 // Stories open in a new tab (Cmd-click: in the background), so the reader stays.
 import { S, set, onChange } from "./store.js";
-import { el } from "./ui.js";
+import { el, showMenu } from "./ui.js";
+import { notesPanel } from "./notes.js";
 import { LOGO_HOSTS, LOGO_TILE, logoUrl } from "./logos.js";
 import { MAX_FEEDS, ARCHIVE_DAYS, hostOf, newsFeeds, newsWrite, loadFeed, getNews, withArchive, readerMix, readerTopics, topicsHidden, ogImage, ago } from "./feeds.js";
 
@@ -37,11 +38,36 @@ const brandMark = (url, name, cls) => {
 const unreadMode = () => S.newsMode === "unread";
 
 export function buildReader(root) {
+  // The corner button: News (this reader) or Checklist (notes.js, a panel above it); right-click it to switch
+  // (2026-12-13, from the Firefox cfg's `.cornerButton`). Its icon and tooltip follow.
   const btn = root.appendChild(el("button", "lw-rbtn"));
   btn.type = "button";
-  btn.title = "News: today's edition from your feeds";
-  btn.setAttribute("aria-label", btn.title);
   btn.setAttribute("aria-expanded", "false");
+  btn.setAttribute("aria-haspopup", "dialog");
+  const notes = notesPanel(() => btn);
+  const paintBtn = () => {
+    const m = S.corner === "notes" ? "notes" : "news";
+    btn.dataset.mode = m;
+    btn.title = m === "notes" ? "Checklist (right-click: News or Checklist)" : "News: today's edition from your feeds (right-click: News or Checklist)";
+    btn.setAttribute("aria-label", m === "notes" ? "Checklist" : "News");
+  };
+  paintBtn();
+  const setCorner = v => {
+    if (v === (S.corner === "notes" ? "notes" : "news")) return;
+    notes.close(false);
+    close();
+    set({ corner: v });
+    paintBtn();
+  };
+  btn.addEventListener("contextmenu", e => showMenu(e, [{ label: "Corner button" },
+    { label: "News", checked: S.corner !== "notes", run: () => setCorner("news") },
+    { label: "Checklist", checked: S.corner === "notes", run: () => setCorner("notes") }]));
+  onChange(keys => {
+    if (!keys.includes("corner")) return;
+    notes.close(false);
+    close(); // switched in another tab: nothing of the old mode stays open here
+    paintBtn();
+  });
   let rd = null;
   let built = null;
   let filter = "";
@@ -622,12 +648,12 @@ export function buildReader(root) {
     built.live(true);
     built.main.focus({ preventScroll: true });
   };
-  btn.addEventListener("click", () => (rd?.classList.contains("open") ? close() : open()));
+  btn.addEventListener("click", () => (S.corner === "notes" ? notes.toggle() : rd?.classList.contains("open") ? close() : open()));
   document.addEventListener("keydown", e => {
     if (e.key === "Escape" && rd?.classList.contains("open") && !document.querySelector(".lw-panel:not(.leaving)")) {
       e.stopPropagation();
       close();
     }
   }, true);
-  return { open, close, go: f => built?.go(f) };
+  return { open, close, go: f => built?.go(f), notes };
 }
