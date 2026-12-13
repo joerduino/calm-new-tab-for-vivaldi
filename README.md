@@ -22,6 +22,10 @@ The news reader:
 
 ![The news reader: Today with a large lead story and two more beside it, the Latest and Unread switch at the top, sources and topics in a sidebar](docs/news-reader-dark.png)
 
+The corner button as a checklist:
+
+![The checklist in a panel above the corner button: an add field, three open items, and a folded Completed section with one ticked item](docs/checklist-dark.jpg)
+
 ## Requirements
 
 Vivaldi on macOS, Windows or Linux. It should work in any Chromium browser that lets an extension replace the new tab (Chrome, Edge, Brave), but it's made for Vivaldi and tested in Chromium.
