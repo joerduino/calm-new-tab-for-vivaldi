@@ -13,7 +13,7 @@
 import { S, set, onChange } from "./store.js";
 import { el } from "./ui.js";
 import { LOGO_HOSTS, LOGO_TILE, logoUrl } from "./logos.js";
-import { MAX_FEEDS, hostOf, newsFeeds, newsWrite, loadFeed, getNews, readerMix, readerTopics, topicsHidden, ogImage, ago } from "./feeds.js";
+import { MAX_FEEDS, ARCHIVE_DAYS, hostOf, newsFeeds, newsWrite, loadFeed, getNews, withArchive, readerMix, readerTopics, topicsHidden, ogImage, ago } from "./feeds.js";
 
 const brandMark = (url, name, cls) => {
   const brand = LOGO_HOSTS.find(([re]) => re.test(hostOf(url)))?.[1];
@@ -170,24 +170,24 @@ export function buildReader(root) {
       add.forEach(l => readSet.add(l));
       let l = [...readSet];
       if (l.length > 800) {
-        const live = new Set((data?.feeds || []).flatMap(f => f.items.map(i => i.link)));
+        const live = new Set((withArchive(data)?.feeds || []).flatMap(f => f.items.map(i => i.link)));
         const kept = l.filter(x => live.has(x));
         l = [...l.filter(x => !live.has(x)).slice(-Math.max(0, 800 - kept.length)), ...kept].slice(-800);
       }
       set({ read: l });
     };
+    // read: opened, or published before the last "Mark all as read"
+    const isRead = it => readSet.has(it.link) || (!!it.at && it.at <= (S.readBefore || 0));
     // Unread mode: what you've opened is left out (Saved keeps everything)
-    const keep = its => (unreadMode() ? its.filter(i => !readSet.has(i.link)) : its);
-    // "Mark all as read": every story of the last seven days, at the end of Today and This week in Unread mode
+    const keep = its => (unreadMode() ? its.filter(i => !isRead(i)) : its);
+    // "Mark all as read", at the end of Today and All unread in Unread mode: everything published up to now
     const markAll = (holder, feeds) => {
-      if (!unreadMode()) return;
-      const l = readerMix(feeds, 60, 800).filter(i => i.at && Date.now() - i.at < 7 * 24 * 60 * 60 * 1000 && !readSet.has(i.link));
-      if (!l.length) return;
+      if (!unreadMode() || !readerMix(feeds, 1000, 3000).some(i => !isRead(i))) return;
       const b = holder.appendChild(el("button", "lw-rd-more lw-rd-allread", "Mark all as read"));
       b.type = "button";
-      b.title = "Every story from the last seven days";
+      b.title = "Every story up to now";
       b.addEventListener("click", () => {
-        markRead(...l.map(i => i.link));
+        set({ readBefore: Date.now() });
         paintMain();
       });
     };
@@ -219,6 +219,7 @@ export function buildReader(root) {
     const linkOf = (it, holder) => {
       const a = el("a", "lw-rd-link");
       holder.__link = it.link;
+      holder.__at = it.at;
       a.href = it.link;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
@@ -239,7 +240,7 @@ export function buildReader(root) {
     };
     // one story as a headline row: title, one line of its text, the age (or source and age), the bookmark
     const story = (it, withSrc) => {
-      const r = el("div", "lw-rd-row" + (readSet.has(it.link) ? " read" : ""));
+      const r = el("div", "lw-rd-row" + (isRead(it) ? " read" : ""));
       const a = r.appendChild(linkOf(it, r));
       if (withSrc) a.append(meta(it));
       a.append(el("div", "lw-rd-ctitle", it.title));
@@ -259,7 +260,7 @@ export function buildReader(root) {
       }
     }, { root: main, rootMargin: "300px" });
     const tile = (it, kind = "pic") => {
-      const r = el("div", "lw-rd-tile " + kind + (readSet.has(it.link) ? " read" : ""));
+      const r = el("div", "lw-rd-tile " + kind + (isRead(it) ? " read" : ""));
       r.__item = it;
       const a = r.appendChild(linkOf(it, r));
       const pic = a.appendChild(el("div", "lw-rd-img"));
@@ -305,7 +306,7 @@ export function buildReader(root) {
     };
     const fmtDay = d => new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(d);
     const paintMain = () => {
-      const feeds = (data?.feeds || []).map(f => ({ ...f, items: f.items.map(i => ({ ...i, src: f.name, srcUrl: f.url })) }));
+      const feeds = (withArchive(data)?.feeds || []).map(f => ({ ...f, items: f.items.map(i => ({ ...i, src: f.name, srcUrl: f.url })) }));
       feedEl.replaceChildren();
       endEl.replaceChildren();
       more.hidden = true;
@@ -313,10 +314,12 @@ export function buildReader(root) {
       const day = 24 * 60 * 60 * 1000;
       if (filter === "week") {
         // the last seven days, a section per day (newest first), 6 stories each, the rest on request
-        heading("This week", "The last seven days, day by day");
+        // in Unread mode, All unread: every saved story not opened yet, back 30 days, the same way
+        const all = unreadMode();
+        heading(all ? "All unread" : "This week", all ? `Everything you haven\u2019t opened from the last ${ARCHIVE_DAYS} days, day by day` : "The last seven days, day by day");
         const byDay = new Map();
-        for (const i of keep(readerMix(feeds, 60, 800))) {
-          if (!i.at || Date.now() - i.at >= 7 * day) continue;
+        for (const i of keep(readerMix(feeds, 1000, 3000))) {
+          if (!i.at || Date.now() - i.at >= (all ? ARCHIVE_DAYS : 7) * day) continue;
           const k = new Date(i.at).toDateString();
           if (!byDay.has(k)) byDay.set(k, []);
           byDay.get(k).push(i);
@@ -342,10 +345,10 @@ export function buildReader(root) {
           }
         }
         if (!data) feedEl.append(el("div", "lw-rd-empty", "Loading news…"));
-        else if (!byDay.size) feedEl.append(el("div", "lw-rd-empty", unreadMode() ? "Nothing unread from the last seven days." : "Nothing from the last seven days."));
+        else if (!byDay.size) feedEl.append(el("div", "lw-rd-empty", all ? `Nothing unread from the last ${ARCHIVE_DAYS} days.` : "Nothing from the last seven days."));
         else {
           const end = endEl.appendChild(el("div", "lw-rd-end"));
-          end.append(el("div", "lw-rd-done"), el("div", "lw-rd-endt", "That’s the week"));
+          end.append(el("div", "lw-rd-done"), el("div", "lw-rd-endt", all ? "That’s everything" : "That’s the week"));
           markAll(end, feeds);
         }
       } else if (filter === "saved") {
@@ -451,7 +454,7 @@ export function buildReader(root) {
         return b;
       };
       item("", "Today");
-      item("week", "This week");
+      item("week", unreadMode() ? "All unread" : "This week");
       item("saved", "Saved");
       list.append(el("div", "lw-rd-label", "Sources"));
       for (const f of newsFeeds()) {
@@ -594,10 +597,10 @@ export function buildReader(root) {
       }
       if (keys.includes("saved") && filter === "saved" && rd.classList.contains("open")) paintMain();
       // a story opened in another tab dims here too (the list stays put until the next repaint: nothing jumps)
-      if (keys.includes("read")) {
+      if (keys.includes("read") || keys.includes("readBefore")) {
         readSet.clear();
         (Array.isArray(S.read) ? S.read : []).forEach(l => readSet.add(l));
-        for (const r of rd.querySelectorAll(".lw-rd-row, .lw-rd-tile, .lw-rd-lead")) r.classList.toggle("read", readSet.has(r.__link));
+        for (const r of rd.querySelectorAll(".lw-rd-row, .lw-rd-tile, .lw-rd-lead")) r.classList.toggle("read", isRead({ link: r.__link, at: r.__at }));
       }
       if (keys.includes("newsMode")) modeChanged();
     });
