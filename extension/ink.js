@@ -3,18 +3,21 @@
 // reads better on the part of the photo right behind it; the search box and the shortcut bars take light glass on a
 // light part and dark glass on a dark part. Firefox draws the page itself; a Chromium page can't, so the photo is drawn
 // small here with the page's own shading (.scrim) on top, the way the CSS places it (cover, centred).
-// Where even the better ink stays under 4.5:1 (3:1 for the large wordmark) on the harder fifth of the pixels behind a
-// piece, a soft shade right behind it (dark under white ink, light under dark ink) brings it there.
+// White comes first on the photo (2026-12-13: it's also about how the page looks, not only legibility): a piece stays
+// white when white reaches 4.5:1 (3:1 for the large wordmark) on the harder fifth of the pixels behind it, with a
+// gentle shade right behind it if needed (up to 0.35: more reads as a smudge on a bright photo); only when it can't
+// does it take whichever ink reads better, with a shade of up to 0.6. The clock card is one piece: the big clock and
+// the other cities share one ink, and its shade is the one the harder of the two needs. The glass simply takes the
+// side that reads better.
 // Result: html.ink-<zone>-dark for each zone with dark ink (light background), and the shades in .ink-shades.
 const ZONES = {
-  clocks: { sel: ".lw-clocks .lw-home" },
-  cities: { sel: ".lw-clocks .lw-clock" },
+  clocks: { sel: ".lw-clocks .lw-home, .lw-clocks .lw-clock", with: "cities", parts: [".lw-clocks .lw-home", ".lw-clocks .lw-clock"] },
   weather: { sel: ".lw-weather" },
-  mid: { sel: ".wordmark .wm", large: true, noShade: true },
+  mid: { sel: ".wordmark .wm", large: true },
   story: { sel: ".lw-story:not([hidden])" },
   btn: { sel: ".lw-rbtn" },
-  box: { sel: ".search", noShade: true },
-  docks: { sel: ".lw-dock:not([hidden])", noShade: true },
+  box: { sel: ".search", glass: true },
+  docks: { sel: ".lw-dock:not([hidden])", glass: true },
 };
 const lumOf = (r, g, b) => {
   const f = c => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -64,41 +67,68 @@ const drawPhoto = async (src, vw, vh) => {
 };
 
 // {zone: {ink, shade, rect}} for the zones on the page now
+// the box around what a selector matches, as fractions of the window; null when nothing is on the page
+const boxOf = (sel, vw, vh) => {
+  let r = null;
+  for (const e of document.querySelectorAll(sel)) {
+    const b = e.getBoundingClientRect();
+    if (!b.width || !b.height) continue;
+    r = r ? [Math.min(r[0], b.left), Math.min(r[1], b.top), Math.max(r[2], b.right), Math.max(r[3], b.bottom)] : [b.left, b.top, b.right, b.bottom];
+  }
+  return r && [r[0] / vw, r[1] / vh, r[2] / vw, r[3] / vh];
+};
+// the pixels inside a box, darkest first: [luminance, r, g, b]
+const pxIn = ({ data, W, H }, rect) => {
+  const px = [];
+  for (let y = Math.max(0, Math.floor(rect[1] * H)); y < Math.min(H, Math.ceil(rect[3] * H)); y++) {
+    for (let x = Math.max(0, Math.floor(rect[0] * W)); x < Math.min(W, Math.ceil(rect[2] * W)); x++) {
+      const i = (y * W + x) * 4;
+      px.push([lumOf(data[i], data[i + 1], data[i + 2]), data[i], data[i + 1], data[i + 2]]);
+    }
+  }
+  return px.sort((p, q) => p[0] - q[0]);
+};
 const measure = (pic, vw, vh) => {
   const out = {};
   for (const [zone, z] of Object.entries(ZONES)) {
-    let r = null;
-    for (const e of document.querySelectorAll(z.sel)) {
-      const b = e.getBoundingClientRect();
-      if (!b.width || !b.height) continue;
-      r = r ? [Math.min(r[0], b.left), Math.min(r[1], b.top), Math.max(r[2], b.right), Math.max(r[3], b.bottom)] : [b.left, b.top, b.right, b.bottom];
-    }
-    if (!r) continue;
-    const rect = [r[0] / vw, r[1] / vh, r[2] / vw, r[3] / vh];
-    const { data, W, H } = pic;
-    const px = [];
-    for (let y = Math.max(0, Math.floor(rect[1] * H)); y < Math.min(H, Math.ceil(rect[3] * H)); y++) {
-      for (let x = Math.max(0, Math.floor(rect[0] * W)); x < Math.min(W, Math.ceil(rect[2] * W)); x++) {
-        const i = (y * W + x) * 4;
-        px.push([lumOf(data[i], data[i + 1], data[i + 2]), data[i], data[i + 1], data[i + 2]]);
-      }
-    }
+    const rect = boxOf(z.sel, vw, vh);
+    if (!rect) continue;
+    const px = pxIn(pic, rect);
     if (!px.length) continue;
     const avg = [1, 2, 3].map(k => px.reduce((t, p) => t + p[k], 0) / px.length);
-    const white = read(avg, true) >= read(avg, false);
-    px.sort((p, q) => p[0] - q[0]);
-    const hard = px[Math.floor(px.length * (white ? 0.8 : 0.2))].slice(1);
+    if (z.glass) {
+      out[zone] = { ink: read(avg, true) >= read(avg, false) ? "white" : "dark", shade: 0, rect };
+      continue;
+    }
     const need = (z.large ? 3 : 4.5) + 0.4;
-    const over = a => hard.map(c => (white ? c * (1 - a) : c + (255 - c) * a));
-    let shade = 0;
-    while (!z.noShade && shade < 0.6 && read(over(shade), white) < need) shade = Math.round((shade + 0.02) * 100) / 100;
-    out[zone] = { ink: white ? "white" : "dark", shade, rect };
+    const groups = (z.parts ? z.parts.map(sel => boxOf(sel, vw, vh)).filter(Boolean).map(rc => pxIn(pic, rc)) : [px]).filter(g => g.length);
+    // the shade an ink needs on the harder fifth of each part's pixels (brightest under white, darkest under dark), the
+    // most of them; null if even the most shade allowed doesn't get a part there
+    const shadeFor = (white, max) => {
+      let most = 0;
+      for (const g of groups) {
+        const hard = g[Math.floor(g.length * (white ? 0.8 : 0.2))].slice(1);
+        const over = a => hard.map(c => (white ? c * (1 - a) : c + (255 - c) * a));
+        let a = 0;
+        while (a < max && read(over(a), white) < need) a = Math.round((a + 0.02) * 100) / 100;
+        if (read(over(a), white) < need) return null;
+        most = Math.max(most, a);
+      }
+      return most;
+    };
+    let white = true, shade = shadeFor(true, 0.35);
+    if (shade === null) { // white can't get there gently: the ink that reads better, with as much shade as it needs
+      white = read(avg, true) >= read(avg, false);
+      shade = shadeFor(white, 0.6) ?? 0.6;
+    }
+    out[zone] = { ink: white ? "white" : "dark", shade, rect, cw: +read(avg, true).toFixed(2) };
+    if (z.with) out[z.with] = out[zone];
   }
   return out;
 };
 
 // a soft oval twice the size of each shaded piece, centred on it (at its edge the alpha is about half the peak)
-const shadesCss = zones => Object.values(zones).filter(z => z.shade).map(z => {
+const shadesCss = zones => [...new Set(Object.values(zones))].filter(z => z.shade).map(z => {
   const a = Math.min(0.85, z.shade * 1.6).toFixed(2);
   const [x0, y0, x1, y1] = z.rect;
   const w = Math.min(1, (x1 - x0) * 2 + 0.04), h = Math.min(1, (y1 - y0) * 2 + 0.04);
@@ -117,7 +147,7 @@ export async function inkFor(src) {
   const vw = innerWidth, vh = innerHeight;
   const root = document.documentElement;
   if (!src) {
-    for (const zone of Object.keys(ZONES)) root.classList.remove(`ink-${zone}-dark`);
+    for (const zone of [...Object.keys(ZONES), "cities"]) root.classList.remove(`ink-${zone}-dark`);
     shades.style.background = "";
     return null;
   }
@@ -131,7 +161,7 @@ export async function inkFor(src) {
     return null; // the photo couldn't be drawn: the page keeps its white ink
   }
   const zones = measure(pic, vw, vh);
-  for (const zone of Object.keys(ZONES)) root.classList.toggle(`ink-${zone}-dark`, zones[zone]?.ink === "dark");
+  for (const zone of [...Object.keys(ZONES), ...Object.values(ZONES).map(z => z.with).filter(Boolean)]) root.classList.toggle(`ink-${zone}-dark`, zones[zone]?.ink === "dark");
   shades.style.background = shadesCss(zones);
   return zones;
 }
