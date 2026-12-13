@@ -17,6 +17,8 @@ export const DEFAULTS = {
   topicsHidden: [],
   saved: [],
   read: [],
+  readBefore: 0, // Mark all as read: every story published up to this time (ms)
+  archive: [], // saved stories: every story the reader got in the last 30 days (feeds.js)
   newsMode: "latest", // the reader's switch: latest (everything, read stories dimmed) or unread
   market: "en-US", // Bing's edition: picks the photo and the story's language
   photo: null, // today's photo: {id, date, head, title, copy, desc, quiz, learn, map, url}
