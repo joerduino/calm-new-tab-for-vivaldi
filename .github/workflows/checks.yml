@@ -37,7 +37,8 @@ jobs:
 
       - name: Line endings
         run: |
-          if grep -rl $'\r' extension tests README.md; then echo "::error::These files must use Unix line endings"; exit 1; fi
+          # -I skips binary files (the icon PNG holds that byte as data)
+          if grep -rlI $'\r' extension tests README.md; then echo "::error::These files must use Unix line endings"; exit 1; fi
 
       - name: Only the servers listed in the README
         run: |
