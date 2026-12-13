@@ -67,6 +67,13 @@ buildClocks(root);
 buildWeather(root);
 document.getElementById("docks").append(buildDocks(document.createDocumentFragment()));
 const reader = buildReader(root);
+// the feeds every 30 minutes while a new tab is open (the 30-minute cache shared by every tab keeps it to one fetch),
+// so the saved stories keep up even when the reader stays closed
+import("./feeds.js").then(({ getNews }) => {
+  const fetchNews = () => getNews(false).catch(() => {});
+  fetchNews();
+  setInterval(fetchNews, 30 * 60 * 1000 + 1000);
+});
 document.documentElement.classList.add("ready");
 reink();
 // measure again when the window or a corner or bar changes size (a city added, a bar filling up)
