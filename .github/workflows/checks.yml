@@ -43,10 +43,10 @@ jobs:
       - name: Only the servers listed in the README
         run: |
           # www.w3.org is the SVG namespace; photo-of-the-day.invalid is the photo's key in the extension's own cache;
-          # www.google.com is the search results page (and a favicon fallback used only outside the extension);
+          # www.startpage.com is the search results page; www.google.com is a favicon fallback used only outside the extension;
           # www.accuweather.com is the "Full forecast" link. None of these is fetched by the page.
           # The four news hosts are the default feeds; feeds you add yourself are fetched too, but they aren't in the code.
-          allowed="api.open-meteo.com arstechnica.com geocoding-api.open-meteo.com photo-of-the-day.invalid techcrunch.com vivaldi.com www.accuweather.com www.bing.com www.google.com www.theverge.com www.w3.org"
+          allowed="api.open-meteo.com arstechnica.com geocoding-api.open-meteo.com photo-of-the-day.invalid techcrunch.com vivaldi.com www.accuweather.com www.bing.com www.google.com www.startpage.com www.theverge.com www.w3.org"
           # code only: comment lines are skipped
           hosts=$(grep -vhE '^\s*(//|\*|<!--)' extension/*.js extension/*.html | grep -oE 'https?://[A-Za-z0-9.-]+' | sed -E 's#^https?://##' | sort -u)
           echo "Servers in the code:"; echo "$hosts"
