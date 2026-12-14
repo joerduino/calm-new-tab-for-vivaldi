@@ -121,6 +121,9 @@ button.lw-site { padding: 0; border: 0; background: none; font: inherit; cursor:
 .lw-dock-edit::before { content: ""; position: absolute; inset: 7px; background: currentColor; mask: var(--ui-settings) center / 14px no-repeat; }
 .lw-dock-edit:hover { background-color: rgb(255 255 255 / .3); }
 .lw-dock:is(:hover, :focus-within, .open) .lw-dock-edit { opacity: 1; }
+/* next to light glass (measured, ink.js) the gear's glyph goes dark like the bar's icons (2026-12-14) */
+html.inked.ink-docks-dark .lw-dock-edit { color: rgb(21 20 26); background-color: rgb(255 255 255 / .4); }
+html.inked.ink-docks-dark .lw-dock-edit:hover { background-color: rgb(255 255 255 / .6); }
 @media (hover: none) { .lw-dock-edit { opacity: 1; } }
 
 /* --- corner cards on the photo: weather top right, clocks top left; white text with a soft shadow */
