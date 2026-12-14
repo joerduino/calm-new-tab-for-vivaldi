@@ -83,7 +83,7 @@ document.addEventListener("contextmenu", e => {
   }));
 });
 
-// --- search: a web address opens; anything else searches Startpage (Vivaldi's default engine)
+// --- search: a web address opens; anything else goes to the search engine you chose in Vivaldi (chrome.search), never one of ours
 const form = document.getElementById("search");
 const q = document.getElementById("q");
 const looksLikeUrl = t => {
@@ -98,9 +98,8 @@ form.addEventListener("submit", e => {
   e.preventDefault();
   const t = q.value.trim();
   if (!t) return;
-  const url = looksLikeUrl(t) ? (/^[a-z][a-z0-9+.-]*:/i.test(t) && !/^localhost:/i.test(t) ? t : (/^localhost|^\d/.test(t) ? "http://" : "https://") + t)
-    : "https://www.startpage.com/do/search?q=" + encodeURIComponent(t);
-  location.assign(url);
+  if (!looksLikeUrl(t)) { chrome.search.query({ text: t, disposition: "CURRENT_TAB" }); return; }
+  location.assign(/^[a-z][a-z0-9+.-]*:/i.test(t) && !/^localhost:/i.test(t) ? t : (/^localhost|^\d/.test(t) ? "http://" : "https://") + t);
 });
 
 // --- corners, docks, reader
