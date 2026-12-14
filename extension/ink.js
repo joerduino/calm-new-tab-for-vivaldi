@@ -135,7 +135,7 @@ const measure = (pic, vw, vh) => {
   return out;
 };
 
-let pic = null, picKey = "";
+let pic = null, picKey = "", last = null; // last: the previous measure of this same photo and window
 
 // measure for this photo and window, then set the classes and shades; src null = no photo (system light or dark)
 export async function inkFor(src) {
@@ -157,7 +157,10 @@ export async function inkFor(src) {
   } catch (e) {
     return null; // the photo couldn't be drawn: the page keeps its white ink
   }
-  const zones = measure(pic, vw, vh);
+  // a zone not on the page right now (a bar or the box still being drawn) keeps its earlier measure of this same photo
+  // and window instead of falling back to the default (2026-12-14: the box turned dark on a new tab in Firefox)
+  const zones = { ...(last?.key === key ? last.zones : {}), ...measure(pic, vw, vh) };
+  last = { key, zones };
   for (const zone of [...Object.keys(ZONES), ...Object.values(ZONES).map(z => z.with).filter(Boolean)]) {
     root.classList.toggle(`ink-${zone}-dark`, zones[zone]?.ink === "dark");
     root.style.setProperty(`--halo-${zone}`, String(Math.min(1, Math.round(((zones[zone]?.shade || 0) / 0.6) * 100) / 100)));
