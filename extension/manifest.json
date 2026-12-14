@@ -10,7 +10,8 @@
   "permissions": [
     "storage",
     "unlimitedStorage",
-    "favicon"
+    "favicon",
+    "search"
   ],
   "host_permissions": [
     "https://www.bing.com/*",
