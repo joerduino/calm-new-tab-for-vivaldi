@@ -83,7 +83,7 @@ document.addEventListener("contextmenu", e => {
   }));
 });
 
-// --- search: a web address opens; anything else searches Google
+// --- search: a web address opens; anything else searches Startpage (Vivaldi's default engine)
 const form = document.getElementById("search");
 const q = document.getElementById("q");
 const looksLikeUrl = t => {
@@ -99,7 +99,7 @@ form.addEventListener("submit", e => {
   const t = q.value.trim();
   if (!t) return;
   const url = looksLikeUrl(t) ? (/^[a-z][a-z0-9+.-]*:/i.test(t) && !/^localhost:/i.test(t) ? t : (/^localhost|^\d/.test(t) ? "http://" : "https://") + t)
-    : "https://www.google.com/search?q=" + encodeURIComponent(t);
+    : "https://www.startpage.com/do/search?q=" + encodeURIComponent(t);
   location.assign(url);
 });
 
